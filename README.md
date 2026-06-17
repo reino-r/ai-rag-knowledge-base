@@ -1,6 +1,6 @@
 # 🤖 AI RAG Knowledge Base Bot
 
-> Telegram chatbot berbasis **Retrieval-Augmented Generation (RAG)** yang menjawab pertanyaan karyawan berdasarkan dokumen SOP perusahaan secara otomatis dan akurat.
+> Telegram chatbot berbasis **Retrieval-Augmented Generation (RAG)** yang menjawab pertanyaan karyawan berdasarkan dokumen perusahaan secara otomatis dan akurat.
 
 ---
 
@@ -21,7 +21,7 @@
 
 ## 🌟 Overview
 
-Proyek ini mengintegrasikan **Telegram Bot** dengan **AI Llama 3** untuk membangun sistem RAG yang memproses dokumen SOP perusahaan dari Google Drive, menyimpannya ke vector database, lalu memberikan jawaban natural yang akurat kepada karyawan secara real-time.
+Proyek ini mengintegrasikan **Telegram Bot** dengan **AI Llama 3** untuk membangun sistem RAG yang memproses dokumen perusahaan dari Google Drive, menyimpannya ke vector database, lalu memberikan jawaban natural yang akurat kepada karyawan secara real-time.
 
 ---
 
@@ -159,11 +159,11 @@ TELEGRAM_BOT_TOKEN=...
 
 **4. Upload Dokumen**
 
-Upload file SOP (PDF/TXT) ke folder Google Drive yang sudah dikonfigurasi. Workflow akan otomatis memproses dan menyimpannya ke Pinecone.
+Upload file dokumen (PDF/TXT) ke folder Google Drive yang sudah dikonfigurasi. Workflow akan otomatis memproses dan menyimpannya ke Pinecone.
 
 **5. Test Chatbot**
 
-Buka Telegram, cari bot Anda, dan kirim pertanyaan seputar SOP.
+Buka Telegram, cari bot Anda, dan kirim pertanyaan seputar dokumen yang diupload.
 
 ---
 
@@ -228,7 +228,7 @@ Input type : search_document (indexing) | search_query (retrieval)
 ```
 Chunk size : 400 characters
 Overlap    : 50 characters
-Output     : ~49 chunks per document
+Output     : 20~60 chunks per document
 ```
 
 **Prompt Engineering**
@@ -249,21 +249,15 @@ Output     : ~49 chunks per document
 
 ---
 
-## 🤝 Contributing
-
-Pull requests are welcome! Untuk perubahan besar, mohon buka issue terlebih dahulu untuk mendiskusikan apa yang ingin diubah.
-
----
-
 ## 📄 License
 
-Proyek ini open source dan tersedia di bawah [MIT License](LICENSE).
+Proyek ini open source.
 
 ---
 
 ## 👨‍💻 Author
 
-**[Nama Anda]**
+**Reino Rachmatullah**
 
 [![LinkedIn](https://img.shields.io/badge/LinkedIn-blue?style=flat&logo=linkedin)](https://linkedin.com/in/username)
 [![Email](https://img.shields.io/badge/Email-red?style=flat&logo=gmail)](mailto:email@example.com)
