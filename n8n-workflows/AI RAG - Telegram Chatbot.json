@@ -1,0 +1,252 @@
+{
+  "name": "AI RAG - Telegram Chatbot",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        16,
+        0
+      ],
+      "id": "099a3ed2-b46b-44d5-a335-d6501d2de9c5",
+      "name": "Terima Pesan Telegram",
+      "webhookId": "b363b978-1bbe-41a8-bec0-9973e552785e",
+      "credentials": {
+        "telegramApi": {
+          "id": "eP7s6A7rSynNs4N2",
+          "name": "Telegram RAG Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst results = [];\n\nfor (const item of items) {\n  const message = item.json.message;\n  \n  results.push({\n    json: {\n      userMessage: message.text,\n      chatId: message.chat.id.toString(), \n      userId: message.from.id,\n      firstName: message.from.first_name\n    }\n  });\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "4d7ab3b7-0cbc-4d49-975a-f857c514ddf6",
+      "name": "Extract Data Pesan"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.cohere.ai/v1/embed",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer v2***********************"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"embed-english-v3.0\",\n  \"texts\": [{{ JSON.stringify($json.userMessage) }}],\n  \"input_type\": \"search_query\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        432,
+        0
+      ],
+      "id": "22130345-86a7-495d-a612-71794cd609f0",
+      "name": "Embed Pertanyaan User"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://n8n-rag-index-95a4m1e.svc.aped-4627-b74a.pinecone.io/query",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Api-Key",
+              "value": "pcsk_5*************************"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"vector\": {{ JSON.stringify($json.embeddings[0]) }},\n  \"topK\": 10,\n  \"includeMetadata\": true\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        672,
+        0
+      ],
+      "id": "ebb785be-8f48-4235-8fcb-6bb05984a5f8",
+      "name": "Cari Konteks di Pinecone"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst results = [];\n\nfor (const item of items) {\n  // ========== 1. AMBIL DATA DARI NODE \"Extract Data Pesan\" ==========\n  const extractNode = $('Extract Data Pesan').item;\n  const userMessage = extractNode?.json?.userMessage || 'Pertanyaan tidak diketahui';\n  const chatId = extractNode?.json?.chatId?.toString() || 'unknown';\n  \n  // ========== 2. AMBIL KONTEKS DARI PINECONE ==========\n  let context = '';\n  \n  // Debug: Lihat struktur data yang masuk\n  console.log('=== DEBUG PINECONE DATA ===');\n  console.log('Keys in item.json:', Object.keys(item.json));\n  \n  // Cara 1: Coba akses langsung dari item.json.results.matches\n  if (item.json.results && item.json.results.matches) {\n    const matches = item.json.results.matches;\n    console.log('Matches found:', matches.length);\n    \n    for (const match of matches) {\n      console.log('Match metadata:', match.metadata);\n      if (match.metadata && match.metadata.text) {\n        context += match.metadata.text + '\\n\\n';\n        console.log('Context added! Length:', context.length);\n      }\n    }\n  }\n  // Cara 2: Coba akses dari matches langsung (struktur berbeda)\n  else if (item.json.matches) {\n    const matches = item.json.matches;\n    console.log('Matches found (alternative):', matches.length);\n    \n    for (const match of matches) {\n      if (match.metadata?.text) {\n        context += match.metadata.text + '\\n\\n';\n      }\n    }\n  }\n  \n  // Fallback jika context masih kosong\n  if (!context || context.trim().length === 0) {\n    context = 'Tidak ada dokumen SOP yang ditemukan di database.';\n    console.log('WARNING: Context is empty!');\n  } else {\n    console.log('SUCCESS: Context length:', context.length);\n  }\n  \n  // ========== 3. SUSUN PROMPT UNTUK GROQ AI ==========\n  const prompt = `Kamu adalah asisten HR profesional di PT Demo Teknologi Indonesia. \n\n📖 BERIKUT ADALAH KONTEKS DARI DOKUMEN SOP YANG DITEMUKAN:\n${context}\n\n❓ PERTANYAAN KARYAWAN:\n${userMessage}\n\n📋 CARA MENJAWAB:\n1. **WAJIB** gunakan HANYA informasi dari konteks di atas\n2. Jika konteks mengandung kata kunci yang relevan dengan pertanyaan, jawab dengan detail\n3. Jika konteks TIDAK relevan atau kosong, baru gunakan fallback message\n4. Sebutkan nomor poin SOP yang relevan (misal: \"Berdasarkan poin 4 SOP...\")\n5. Jawab dengan bahasa Indonesia yang profesional dan jelas\n\n⚠️ JANGAN PERNAH menjawab \"Maaf, informasi tidak tersedia\" jika konteks ada dan relevan!\n\nJAWABAN:`;\n\n  // ========== 4. KEMBALIKAN DATA ==========\n  results.push({\n    json: {\n      prompt: prompt,\n      userQuestion: userMessage,\n      chatId: chatId,\n      context: context\n    }\n  });\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "9ccba134-9e5d-495c-bfae-be4927e9f0c8",
+      "name": "Siapkan Prompt untuk AI"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer gsk_q******************************"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"llama-3.3-70b-versatile\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": {{ JSON.stringify($json.prompt) }}\n    }\n  ],\n  \"temperature\": 0.7,\n  \"max_tokens\": 500\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "a198f5f7-fd84-4e98-94f8-e873a17432f7",
+      "name": "Generate Jawaban AI"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Siapkan Prompt untuk AI').item.json.chatId }}",
+        "text": "={{ $json.choices[0].message.content }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1328,
+        0
+      ],
+      "id": "f658f09d-6279-47da-a5b3-15505b108414",
+      "name": "Kirim Balasan ke Telegram",
+      "webhookId": "aa206bd3-d8a2-4c21-9618-d6cb3cc4c4ce",
+      "credentials": {
+        "telegramApi": {
+          "id": "eP7s6A7rSynNs4N2",
+          "name": "Telegram RAG Bot"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Terima Pesan Telegram": {
+      "main": [
+        [
+          {
+            "node": "Extract Data Pesan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Data Pesan": {
+      "main": [
+        [
+          {
+            "node": "Embed Pertanyaan User",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embed Pertanyaan User": {
+      "main": [
+        [
+          {
+            "node": "Cari Konteks di Pinecone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cari Konteks di Pinecone": {
+      "main": [
+        [
+          {
+            "node": "Siapkan Prompt untuk AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Siapkan Prompt untuk AI": {
+      "main": [
+        [
+          {
+            "node": "Generate Jawaban AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Jawaban AI": {
+      "main": [
+        [
+          {
+            "node": "Kirim Balasan ke Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "4493316b-b12b-4f95-bd35-11909ddeb51a",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "14213bb5d8d7f8ec50a7b06b0a2dcd423d8a76a2cf01af37aa587ad725c60adc"
+  },
+  "nodeGroups": [],
+  "id": "oC5ANzS9nKxYG9eb",
+  "tags": []
+}

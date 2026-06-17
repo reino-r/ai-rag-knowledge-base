@@ -1,0 +1,374 @@
+{
+  "name": "AI RAG - Document Ingestion",
+  "nodes": [
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        192,
+        0
+      ],
+      "id": "960b7065-7a63-4a8d-b9ba-9b814311e798",
+      "name": "Download file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "CmCaItzaDPSqHSmx",
+          "name": "Google Drive OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "1pgkTgIXRelYXjIH8jqY1yryZHFFcpGUc",
+          "mode": "list",
+          "cachedResultName": "AI Knowledge Base",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1pgkTgIXRelYXjIH8jqY1yryZHFFcpGUc"
+        },
+        "event": "fileCreated",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "365b470d-72b2-44a6-a3b8-44592feef968",
+      "name": "Monitor File Baru di Drive",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "CmCaItzaDPSqHSmx",
+          "name": "Google Drive OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "858ecd29-4156-4a72-94d1-977b8a846452",
+              "leftValue": "={{ $json.mimeType }}",
+              "rightValue": "pdf",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        368,
+        0
+      ],
+      "id": "2330c984-f565-4046-8e40-2bfbdf61e601",
+      "name": "Cek Tipe File"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        560,
+        -96
+      ],
+      "id": "1d3ab440-e1ce-4ff6-b68c-a1253c6c5222",
+      "name": "Extract PDF",
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        560,
+        80
+      ],
+      "id": "f4b7809e-febf-4ce4-a45d-7c9747b2b3b5",
+      "name": "Convert TXT ke Text"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        784,
+        0
+      ],
+      "id": "cda36066-945b-40a9-a775-a0f9c4c8152a",
+      "name": "Gabungkan Hasil"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Ambil semua data yang masuk dari node sebelumnya\nconst items = $input.all();\nconst results = [];\n\n// Ukuran potongan (dalam karakter). 1000 karakter = sekitar 200-250 kata.\nconst chunkSize = 400; \n\nfor (const item of items) {\n  // Coba ambil teks dari field 'data' atau 'text'\n  let text = item.json.data || item.json.text || '';\n  const source = item.json.source || item.json.filename || 'unknown';\n  \n  // Jika tidak ada teks, skip\n  if (!text || text.trim().length === 0) {\n    console.log(`Skipping item: ${source} - no text found`);\n    continue;\n  }\n\n  // Bersihkan karakter aneh (jika ada)\n  text = text.replace(/[^\\x20-\\x7E\\n\\r\\t|]/g, '');\n  \n  // Ganti karakter '|' dengan newline agar lebih rapi\n  text = text.replace(/\\|/g, '\\n');\n  \n  console.log(`Processing: ${source} - Length: ${text.length} characters`);\n\n  // Potong teks menjadi chunks\n  for (let i = 0; i < text.length; i += chunkSize) {\n    const chunk = text.substring(i, i + chunkSize);\n    \n    // Hanya simpan jika potongan tidak kosong\n    if (chunk.trim().length > 0) {\n      results.push({\n        json: {\n          text: chunk,\n          source: source,\n          chunkIndex: Math.floor(i / chunkSize)\n        }\n      });\n    }\n  }\n}\n\nconsole.log(`Total chunks created: ${results.length}`);\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        992,
+        0
+      ],
+      "id": "9ee03df3-0b0f-4c9e-b162-95daf1809630",
+      "name": "Split Text jadi Chunks"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.cohere.ai/v1/embed",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer v2*********************"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"embed-english-v3.0\",\n  \"texts\": [{{ JSON.stringify($json.text) }}],\n  \"input_type\": \"search_document\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1408,
+        0
+      ],
+      "id": "48d89c59-e482-4dae-ba31-a7f77933a678",
+      "name": "Create Embeddings"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst results = [];\n\nfor (const item of items) {\n  results.push({\n    json: {\n      embedding: item.json.embeddings[0],\n      text: item.json.texts[0],\n      // Ambil metadata dari input node sebelumnya\n      source: item.json.source || 'unknown',\n      chunkIndex: item.json.chunkIndex || 0\n    }\n  });\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1616,
+        0
+      ],
+      "id": "7ca50970-1dbc-4581-be55-f8dedfaa91f6",
+      "name": "Gabungkan Metadata"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://n8n-rag-index-95a4m1e.svc.aped-4627-b74a.pinecone.io/vectors/upsert",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Api-Key",
+              "value": "pcsk_5**************************"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"vectors\": [\n    {\n      \"id\": \"sop-cuti-chunk-{{ $json.chunkIndex }}-{{ Date.now() }}\",\n      \"values\": {{ JSON.stringify($json.embedding) }},\n      \"metadata\": {\n        \"text\": {{ JSON.stringify($json.text) }},\n        \"source\": {{ JSON.stringify($json.source) }},\n        \"chunkIndex\": {{ $json.chunkIndex }},\n        \"timestamp\": \"{{ new Date().toISOString() }}\"\n      }\n    }\n  ],\n  \"namespace\": \"\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1824,
+        0
+      ],
+      "id": "bb16c59f-7bf1-4e47-a846-d895bcfd30d3",
+      "name": "Simpan ke Pinecone"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Node ini akan memastikan semua chunks diproses satu per satu\nconst items = $input.all();\n\n// Kembalikan semua items agar diproses satu per satu oleh node berikutnya\nreturn items.map((item, index) => ({\n  json: {\n    text: item.json.text,\n    source: item.json.source,\n    chunkIndex: item.json.chunkIndex,\n    totalChunks: items.length\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ],
+      "id": "0e3571d1-775e-42cd-b777-9a2fd30998e2",
+      "name": "Loop Upload ke Pinecone"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Download file": {
+      "main": [
+        [
+          {
+            "node": "Cek Tipe File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monitor File Baru di Drive": {
+      "main": [
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cek Tipe File": {
+      "main": [
+        [
+          {
+            "node": "Extract PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Convert TXT ke Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract PDF": {
+      "main": [
+        [
+          {
+            "node": "Gabungkan Hasil",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert TXT ke Text": {
+      "main": [
+        [
+          {
+            "node": "Gabungkan Hasil",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Gabungkan Hasil": {
+      "main": [
+        [
+          {
+            "node": "Split Text jadi Chunks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Text jadi Chunks": {
+      "main": [
+        [
+          {
+            "node": "Loop Upload ke Pinecone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Embeddings": {
+      "main": [
+        [
+          {
+            "node": "Gabungkan Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gabungkan Metadata": {
+      "main": [
+        [
+          {
+            "node": "Simpan ke Pinecone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Upload ke Pinecone": {
+      "main": [
+        [
+          {
+            "node": "Create Embeddings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "2638d684-7273-4977-ac27-8ff10ca55694",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "14213bb5d8d7f8ec50a7b06b0a2dcd423d8a76a2cf01af37aa587ad725c60adc"
+  },
+  "nodeGroups": [],
+  "id": "6VeRz8KKEvaowbLM",
+  "tags": []
+}
